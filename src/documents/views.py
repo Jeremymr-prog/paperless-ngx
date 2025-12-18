@@ -203,6 +203,84 @@ from paperless_mail.serialisers import MailRuleSerializer
 if settings.AUDIT_LOG_ENABLED:
     from auditlog.models import LogEntry
 
+    # Signal Handler definieren (Jeremy)
+    from django.db.models.signals import post_save
+    from django.dispatch import receiver
+    
+    @receiver(post_save, sender=LogEntry)
+    def handle_audit_log_entry(sender, instance, created, **kwargs):
+        """
+        Signal Handler für neue LogEntry Einträge
+        Wird automatisch ausgelöst wenn ein LogEntry erstellt wird
+        """
+        if not created:
+            return  # Nur bei neuen Einträgen reagieren
+        
+        # Objekt-Information
+        actor = instance.actor.username if instance.actor else "SYSTEM"
+        obj_type = instance.content_type.model if instance.content_type else "Unknown"
+        object_pk = instance.object_pk
+        action = instance.get_action_display() #update, delete, create
+        object_repr = instance.object_repr  #object_repr: 2026-01-06 Police Lv
+        changes_keys = list(instance.changes.keys()) if instance.changes else []
+        changes_items = list(instance.changes.items()) if instance.changes else []
+        LogEntry_Id = instance.id
+        content_type = instance.content_type
+        additional_data = instance.additional_data
+
+
+        # === KOMPLETT AUSGABE ALLER VARIABLEN ===
+        print("=" * 60)
+        print("📋 COMPLETE AUDIT LOG ENTRY DEBUG")
+        print("=" * 60)
+        print(f"🆔 LogEntry ID:        {LogEntry_Id}")
+        print(f"👤 Actor:              {actor}")
+        print(f"📄 Object Type:        {obj_type}")
+        print(f"🔑 Object PK:          {object_pk}")
+        print(f"⚡ Action:             {action}")
+        print(f"📝 Object Repr:        {object_repr}")
+        print(f"🔧 Content Type:       {content_type}")
+        print(f"📊 Additional Data:    {additional_data}")
+        print(f"🔄 Changes Keys:       {changes_keys}")
+        print(f"🔄 Changes Items:      {changes_items}")
+        print("=" * 60)
+
+        if changes_items:
+            for field_name, change_data in changes_items:
+                if field_name == 'tags' and isinstance(change_data, dict):
+                    operation = change_data.get('operation')  # 'add', 'delete'
+                    tag_names = change_data.get('objects', [])  # ['inbox', 'urgent']
+                    
+                    print(f"Field: {field_name}")
+                    print(f"Operation: {operation}")
+                    print(f"Tags: {tag_names}")
+                    
+                    # Prüfung auf Inbox-Tag und Admin-Akteur
+                    if operation == 'add' and actor == "admin" and 'inbox' in tag_names:
+                        SendTelegrammMessage.delay(actor, "Inbox", operation, object_pk)
+                        print("✅ Inbox tag added!")
+
+    # Celery Task definieren
+    from celery import shared_task
+    import requests
+    @shared_task
+    def SendTelegrammMessage(actor, tag_name , action, document_id):
+        chat_id = getattr(settings, 'TELEGRAM_CHAT_ID', '')
+        bot_token = getattr(settings, 'TELEGRAM_BOT_TOKEN', '')
+
+        if getattr(settings, 'TELEGRAM_ENABLED', False) is False:
+            return "Telegram integration is disabled."
+
+
+        message = f"Actor: {actor}, Tag: {tag_name}, Action: {action}, http://localhost:8810/documents/{document_id}/details"
+
+        url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+        payload = {"chat_id": chat_id, "text": message}
+        requests.post(url, data=payload) 
+
+        return requests.status_code      
+    pass
+
 logger = logging.getLogger("paperless.api")
 
 
