@@ -28,15 +28,19 @@ from django.db import connections
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
 from django.db.models import Case
+from django.db.models import CharField
 from django.db.models import Count
 from django.db.models import IntegerField
 from django.db.models import Max
 from django.db.models import Model
 from django.db.models import Q
 from django.db.models import Sum
+from django.db.models import Value
 from django.db.models import When
 from django.db.models.functions import Length
 from django.db.models.functions import Lower
+from django.db.models.functions import Substr
+from django.db.models.functions import TruncMonth
 from django.db.models.manager import Manager
 from django.http import FileResponse
 from django.http import Http404
@@ -128,6 +132,7 @@ from documents.matching import match_storage_paths
 from documents.matching import match_tags
 from documents.models import Correspondent
 from documents.models import CustomField
+from documents.models import CustomFieldInstance
 from documents.models import Document
 from documents.models import DocumentType
 from documents.models import Note
@@ -2250,6 +2255,129 @@ class StatisticsView(GenericAPIView):
                 "storage_path_count": storage_path_count,
                 "current_asn": current_asn,
             },
+        )
+
+
+class FinanceView(GenericAPIView):
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request, format=None):
+        user = request.user
+
+        documents = get_objects_for_user_owner_aware(
+            user,
+            "documents.view_document",
+            Document,
+        )
+
+        currency_expr = Case(
+            When(
+                value_monetary__regex=r"^\d",
+                then=Value(""),
+            ),
+            default=Substr("value_monetary", 1, 3),
+            output_field=CharField(),
+        )
+
+        monetary_qs = (
+            CustomFieldInstance.objects.filter(
+                field__data_type=CustomField.FieldDataType.MONETARY,
+                document__in=documents,
+                value_monetary__isnull=False,
+            )
+            .annotate(currency=currency_expr)
+            .select_related("field", "document", "document__correspondent")
+        )
+
+        total_by_currency = list(
+            monetary_qs.values("currency")
+            .annotate(total=Sum("value_monetary_amount"), count=Count("id"))
+            .order_by("currency")
+        )
+
+        by_month = list(
+            monetary_qs.annotate(month=TruncMonth("document__created"))
+            .values("month", "currency")
+            .annotate(total=Sum("value_monetary_amount"), count=Count("id"))
+            .order_by("month", "currency")
+        )
+
+        by_correspondent = list(
+            monetary_qs.values(
+                "document__correspondent__id",
+                "document__correspondent__name",
+                "currency",
+            )
+            .annotate(total=Sum("value_monetary_amount"), count=Count("id"))
+            .order_by("-total")
+        )
+
+        by_field = list(
+            monetary_qs.values("field__id", "field__name", "currency")
+            .annotate(total=Sum("value_monetary_amount"), count=Count("id"))
+            .order_by("-total")
+        )
+
+        recent_documents = []
+        seen_doc_ids = set()
+        for instance in monetary_qs.order_by("-document__created")[:50]:
+            doc = instance.document
+            if doc.id not in seen_doc_ids:
+                seen_doc_ids.add(doc.id)
+                recent_documents.append(
+                    {
+                        "id": doc.id,
+                        "title": doc.title,
+                        "created": doc.created,
+                        "correspondent_id": (
+                            doc.correspondent_id if doc.correspondent else None
+                        ),
+                        "correspondent_name": (
+                            doc.correspondent.name if doc.correspondent else None
+                        ),
+                    }
+                )
+                if len(recent_documents) >= 10:
+                    break
+
+        return Response(
+            {
+                "total_by_currency": total_by_currency,
+                "by_month": [
+                    {
+                        "month": entry["month"].strftime("%Y-%m")
+                        if entry["month"]
+                        else None,
+                        "currency": entry["currency"],
+                        "total": str(entry["total"]),
+                        "count": entry["count"],
+                    }
+                    for entry in by_month
+                ],
+                "by_correspondent": [
+                    {
+                        "correspondent_id": entry["document__correspondent__id"],
+                        "correspondent_name": entry[
+                            "document__correspondent__name"
+                        ],
+                        "currency": entry["currency"],
+                        "total": str(entry["total"]),
+                        "count": entry["count"],
+                    }
+                    for entry in by_correspondent
+                ],
+                "by_field": [
+                    {
+                        "field_id": entry["field__id"],
+                        "field_name": entry["field__name"],
+                        "currency": entry["currency"],
+                        "total": str(entry["total"]),
+                        "count": entry["count"],
+                    }
+                    for entry in by_field
+                ],
+                "recent_documents": recent_documents,
+            }
         )
 
 

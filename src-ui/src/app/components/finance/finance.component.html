@@ -1,0 +1,195 @@
+<pngx-page-header
+  title="Finance"
+  i18n-title
+  info="Overview of monetary values from your documents. Add monetary custom fields to documents to track financial data."
+  i18n-info
+>
+</pngx-page-header>
+
+@if (loading) {
+  <div class="d-flex justify-content-center my-5">
+    <div class="spinner-border" role="status">
+      <span class="visually-hidden" i18n>Loading...</span>
+    </div>
+  </div>
+}
+
+@if (!loading && !hasData) {
+  <div class="alert alert-info" role="alert">
+    <h5 class="alert-heading" i18n>No financial data found</h5>
+    <p i18n>
+      To track finances, add <strong>Monetary</strong> custom fields to your documents (e.g. invoices, receipts).
+      Once documents have monetary values assigned, a financial overview will appear here.
+    </p>
+    <a routerLink="/customfields" class="btn btn-sm btn-outline-primary" i18n>Manage Custom Fields</a>
+  </div>
+}
+
+@if (!loading && hasData) {
+  <!-- Summary cards -->
+  <div class="row g-3 mb-4">
+    @for (entry of financeData?.total_by_currency; track entry.currency) {
+      <div class="col-sm-6 col-lg-4">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <div class="d-flex align-items-center mb-2">
+              <span class="fs-5 fw-bold text-primary me-2">
+                {{ formatAmount(entry.total, entry.currency) }}
+              </span>
+              @if (entry.currency) {
+                <span class="badge bg-secondary">{{ entry.currency }}</span>
+              }
+            </div>
+            <p class="card-text text-muted small mb-0">
+              <ng-container i18n>{{ entry.count }} document(s)</ng-container>
+            </p>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+
+  <div class="row g-4">
+    <!-- Monthly breakdown -->
+    @if (financeData?.by_month?.length > 0) {
+      <div class="col-lg-6">
+        <div class="card h-100 shadow-sm">
+          <div class="card-header">
+            <h6 class="mb-0" i18n>Monthly Overview</h6>
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-sm table-hover mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th i18n>Month</th>
+                    <th class="text-end" i18n>Amount</th>
+                    <th class="text-end" i18n>Docs</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (entry of lastMonths; track entry.month + entry.currency) {
+                    <tr>
+                      <td>{{ entry.month }}</td>
+                      <td class="text-end">{{ formatAmount(entry.total, entry.currency) }}</td>
+                      <td class="text-end text-muted">{{ entry.count }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Top correspondents -->
+    @if (financeData?.by_correspondent?.length > 0) {
+      <div class="col-lg-6">
+        <div class="card h-100 shadow-sm">
+          <div class="card-header">
+            <h6 class="mb-0" i18n>By Correspondent</h6>
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-sm table-hover mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th i18n>Correspondent</th>
+                    <th class="text-end" i18n>Amount</th>
+                    <th class="text-end" i18n>Docs</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (entry of topCorrespondents; track entry.correspondent_id) {
+                    <tr>
+                      <td>
+                        @if (entry.correspondent_id) {
+                          <a routerLink="/correspondents">{{ entry.correspondent_name }}</a>
+                        } @else {
+                          <span class="text-muted fst-italic" i18n>Unknown</span>
+                        }
+                      </td>
+                      <td class="text-end">{{ formatAmount(entry.total, entry.currency) }}</td>
+                      <td class="text-end text-muted">{{ entry.count }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- By custom field -->
+    @if (financeData?.by_field?.length > 0) {
+      <div class="col-lg-6">
+        <div class="card h-100 shadow-sm">
+          <div class="card-header">
+            <h6 class="mb-0" i18n>By Field</h6>
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-sm table-hover mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th i18n>Field</th>
+                    <th class="text-end" i18n>Amount</th>
+                    <th class="text-end" i18n>Docs</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (entry of financeData?.by_field; track entry.field_id) {
+                    <tr>
+                      <td>{{ entry.field_name }}</td>
+                      <td class="text-end">{{ formatAmount(entry.total, entry.currency) }}</td>
+                      <td class="text-end text-muted">{{ entry.count }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Recent financial documents -->
+    @if (financeData?.recent_documents?.length > 0) {
+      <div class="col-lg-6">
+        <div class="card h-100 shadow-sm">
+          <div class="card-header">
+            <h6 class="mb-0" i18n>Recent Documents</h6>
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-sm table-hover mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th i18n>Document</th>
+                    <th i18n>Correspondent</th>
+                    <th i18n>Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (doc of financeData?.recent_documents; track doc.id) {
+                    <tr>
+                      <td>
+                        <a [routerLink]="['/documents', doc.id]" class="text-truncate d-inline-block" style="max-width: 200px;" [title]="doc.title">
+                          {{ doc.title }}
+                        </a>
+                      </td>
+                      <td class="text-muted">{{ doc.correspondent_name ?? '' }}</td>
+                      <td class="text-muted text-nowrap">{{ doc.created | date: 'mediumDate' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+}

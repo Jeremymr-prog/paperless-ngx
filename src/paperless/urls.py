@@ -32,6 +32,7 @@ from documents.views import SelectionDataView
 from documents.views import SharedLinkView
 from documents.views import ShareLinkViewSet
 from documents.views import StatisticsView
+from documents.views import FinanceView
 from documents.views import StoragePathViewSet
 from documents.views import SystemStatusView
 from documents.views import TagViewSet
@@ -114,6 +115,11 @@ urlpatterns = [
                     "^statistics/",
                     StatisticsView.as_view(),
                     name="statistics",
+                ),
+                re_path(
+                    "^finance/",
+                    FinanceView.as_view(),
+                    name="finance",
                 ),
                 re_path(
                     "^documents/",
